@@ -66,3 +66,95 @@ def test_add_points_rejects_duplicate_source(tmp_path):
 
     assert first_response.status_code == 201
     assert duplicate_response.status_code == 409
+
+import pytest
+
+
+@pytest.mark.parametrize("points", [9, 31])
+def test_quiz_points_must_be_between_10_and_30(tmp_path, points):
+    client, database_path, student_id = make_client_with_student(tmp_path)
+
+    response = client.post(
+        "/points/add",
+        json={
+            "student_id": student_id,
+            "source_type": "quiz",
+            "source_id": "quiz-out-of-range",
+            "points": points,
+        },
+    )
+
+    assert response.status_code == 422
+    with sqlite3.connect(database_path) as connection:
+        count = connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+    assert count == 0
+
+
+def test_sixth_quiz_award_in_one_day_is_rejected(tmp_path):
+    client, database_path, student_id = make_client_with_student(tmp_path)
+
+    for quiz_number in range(1, 6):
+        response = client.post(
+            "/points/add",
+            json={
+                "student_id": student_id,
+                "source_type": "quiz",
+                "source_id": f"quiz-{quiz_number}",
+                "points": 10,
+            },
+        )
+        assert response.status_code == 201
+
+    response = client.post(
+        "/points/add",
+        json={
+            "student_id": student_id,
+            "source_type": "quiz",
+            "source_id": "quiz-6",
+            "points": 10,
+        },
+    )
+
+    assert response.status_code == 429
+    with sqlite3.connect(database_path) as connection:
+        count = connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+    assert count == 5
+
+
+@pytest.mark.parametrize("points", [29, 101])
+def test_event_points_must_be_between_30_and_100(tmp_path, points):
+    client, database_path, student_id = make_client_with_student(tmp_path)
+
+    response = client.post(
+        "/points/add",
+        json={
+            "student_id": student_id,
+            "source_type": "event",
+            "source_id": "event-out-of-range",
+            "points": points,
+        },
+    )
+
+    assert response.status_code == 422
+    with sqlite3.connect(database_path) as connection:
+        count = connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+    assert count == 0
+
+
+def test_unknown_points_source_is_rejected(tmp_path):
+    client, database_path, student_id = make_client_with_student(tmp_path)
+
+    response = client.post(
+        "/points/add",
+        json={
+            "student_id": student_id,
+            "source_type": "mystery-activity",
+            "source_id": "activity-1",
+            "points": 500,
+        },
+    )
+
+    assert response.status_code == 422
+    with sqlite3.connect(database_path) as connection:
+        count = connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+    assert count == 0

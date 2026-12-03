@@ -9,6 +9,12 @@ from pydantic import BaseModel, Field
 
 from backend.app.db.database import connect
 
+POINT_RANGES = {
+    "quiz": (10, 30),
+    "event": (30, 100),
+}
+QUIZZES_PER_DAY_LIMIT = 5
+
 
 def _transaction_hash(
     student_id: int,
@@ -42,6 +48,19 @@ def create_points_router(database_path: str) -> APIRouter:
 
     @router.post("/add", status_code=201)
     def add_points(request: AddPointsRequest):
+        point_range = POINT_RANGES.get(request.source_type)
+        if point_range is None:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported points source: {request.source_type}",
+            )
+        minimum, maximum = point_range
+        if not minimum <= request.points <= maximum:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{request.source_type} awards must be between {minimum} and {maximum} points",
+            )
+
         with connect(database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             student = connection.execute(
@@ -59,6 +78,21 @@ def create_points_router(database_path: str) -> APIRouter:
             ).fetchone()
             if duplicate is not None:
                 raise HTTPException(status_code=409, detail="Points source already recorded")
+
+            if request.source_type == "quiz":
+                utc_today = datetime.now(timezone.utc).date().isoformat()
+                daily_count = connection.execute(
+                    """
+                    SELECT COUNT(*) AS count FROM transactions
+                    WHERE student_id = ? AND source_type = 'quiz' AND date(timestamp) = ?
+                    """,
+                    (request.student_id, utc_today),
+                ).fetchone()["count"]
+                if daily_count >= QUIZZES_PER_DAY_LIMIT:
+                    raise HTTPException(
+                        status_code=429,
+                        detail=f"A student may earn points from at most {QUIZZES_PER_DAY_LIMIT} quizzes per UTC day",
+                    )
 
             previous = connection.execute(
                 "SELECT hash FROM transactions ORDER BY id DESC LIMIT 1"
