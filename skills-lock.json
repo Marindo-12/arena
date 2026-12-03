@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "codealive-context-engine": {
+      "commit": "8e9d134404d7d7906208ca512423223ed6dd3fe7",
+      "computedHash": "9f22c9ddab097c9eec5ae428825ba8e0fae9616d142d5da302fab07aef8d248e",
+      "skillPath": "skills/codealive-context-engine/SKILL.md",
+      "source": "CodeAlive-AI/codealive-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
