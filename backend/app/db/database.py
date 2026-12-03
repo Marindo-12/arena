@@ -108,6 +108,19 @@ CREATE TABLE IF NOT EXISTS project_submissions (
     reviewed_at TEXT,
     transaction_id INTEGER REFERENCES transactions(id)
 );
+CREATE TABLE IF NOT EXISTS certifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    title TEXT NOT NULL,
+    certification_type TEXT NOT NULL,
+    issuer TEXT NOT NULL,
+    certificate_code TEXT,
+    points_awarded INTEGER NOT NULL,
+    issued_by INTEGER NOT NULL REFERENCES students(id),
+    issued_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    transaction_id INTEGER REFERENCES transactions(id),
+    UNIQUE (student_id, issuer, certificate_code)
+);
 """
 
 
