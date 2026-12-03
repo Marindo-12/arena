@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from backend.app.api.auth import create_auth_router
+from backend.app.api.students import create_students_router
 from backend.app.db.database import initialize_database
 
 
@@ -15,6 +16,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
 
     application = FastAPI(title="UniPulse API")
     application.include_router(create_auth_router(str(path)))
+    application.include_router(create_students_router(str(path)))
     return application
 
 

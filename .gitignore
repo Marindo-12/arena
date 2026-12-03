@@ -1,2 +1,5 @@
 *.pdf
 unipulse.db
+__pycache__/
+*.py[cod]
+backend/.pytest-*/
