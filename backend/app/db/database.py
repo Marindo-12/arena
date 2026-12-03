@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS events (
     date TEXT,
     points_value INTEGER NOT NULL DEFAULT 0,
     location TEXT,
-    organizer TEXT
+    organizer TEXT,
+    topic TEXT NOT NULL DEFAULT 'general'
 );
 CREATE TABLE IF NOT EXISTS transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -85,6 +86,13 @@ def initialize_database(database_path: str | Path) -> None:
     with sqlite3.connect(path) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(SCHEMA)
+        event_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(events)")
+        }
+        if "topic" not in event_columns:
+            connection.execute(
+                "ALTER TABLE events ADD COLUMN topic TEXT NOT NULL DEFAULT 'general'"
+            )
 
 
 def connect(database_path: str | Path) -> sqlite3.Connection:

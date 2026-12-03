@@ -23,6 +23,11 @@ def make_client_with_student(tmp_path):
 
 def test_add_points_records_sha256_hash_chain(tmp_path):
     client, database_path, student_id = make_client_with_student(tmp_path)
+    with sqlite3.connect(database_path) as connection:
+        event_id = connection.execute(
+            "INSERT INTO events (title, topic, points_value) VALUES (?, ?, ?)",
+            ("Database workshop", "databases", 30),
+        ).lastrowid
 
     first_response = client.post(
         "/points/add",
@@ -30,7 +35,7 @@ def test_add_points_records_sha256_hash_chain(tmp_path):
     )
     second_response = client.post(
         "/points/add",
-        json={"student_id": student_id, "source_type": "event", "source_id": "event-1", "points": 30},
+        json={"student_id": student_id, "source_type": "event", "source_id": str(event_id)},
     )
 
     assert first_response.status_code == 201
@@ -124,14 +129,18 @@ def test_sixth_quiz_award_in_one_day_is_rejected(tmp_path):
 @pytest.mark.parametrize("points", [29, 101])
 def test_event_points_must_be_between_30_and_100(tmp_path, points):
     client, database_path, student_id = make_client_with_student(tmp_path)
+    with sqlite3.connect(database_path) as connection:
+        event_id = connection.execute(
+            "INSERT INTO events (title, topic, points_value) VALUES (?, ?, ?)",
+            ("Configured event", "databases", points),
+        ).lastrowid
 
     response = client.post(
         "/points/add",
         json={
             "student_id": student_id,
             "source_type": "event",
-            "source_id": "event-out-of-range",
-            "points": points,
+            "source_id": str(event_id),
         },
     )
 
@@ -139,6 +148,38 @@ def test_event_points_must_be_between_30_and_100(tmp_path, points):
     with sqlite3.connect(database_path) as connection:
         count = connection.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
     assert count == 0
+
+
+def test_event_award_is_limited_to_once_per_topic_per_utc_week(tmp_path):
+    client, database_path, student_id = make_client_with_student(tmp_path)
+    with sqlite3.connect(database_path) as connection:
+        first_event_id = connection.execute(
+            "INSERT INTO events (title, topic, points_value) VALUES (?, ?, ?)",
+            ("Club database talk", "databases", 30),
+        ).lastrowid
+        second_event_id = connection.execute(
+            "INSERT INTO events (title, topic, points_value) VALUES (?, ?, ?)",
+            ("Database hackathon", "databases", 60),
+        ).lastrowid
+
+    first_response = client.post(
+        "/points/add",
+        json={"student_id": student_id, "source_type": "event", "source_id": str(first_event_id)},
+    )
+    second_response = client.post(
+        "/points/add",
+        json={"student_id": student_id, "source_type": "event", "source_id": str(second_event_id)},
+    )
+
+    assert first_response.status_code == 201
+    assert first_response.json()["points"] == 30
+    assert second_response.status_code == 409
+    with sqlite3.connect(database_path) as connection:
+        count = connection.execute(
+            "SELECT COUNT(*) FROM transactions WHERE student_id = ? AND source_type = 'event'",
+            (student_id,),
+        ).fetchone()[0]
+    assert count == 1
 
 
 def test_unknown_points_source_is_rejected(tmp_path):
