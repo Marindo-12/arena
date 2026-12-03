@@ -6,13 +6,12 @@ from typing import Literal
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from backend.app.core.security import decode_session_token, transaction_hash
+from backend.app.core.dependencies import require_teacher
+from backend.app.core.security import transaction_hash
 from backend.app.db.database import connect
 
-bearer_scheme = HTTPBearer(auto_error=False)
 ATTENDANCE_POINTS_PER_CLASS = 5
 
 
@@ -25,32 +24,6 @@ class AttendanceSessionRequest(BaseModel):
 class AttendanceRecordRequest(BaseModel):
     student_id: int = Field(gt=0)
     status: Literal["present", "absent"]
-
-
-def require_teacher(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-) -> int:
-    if credentials is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    try:
-        payload = decode_session_token(credentials.credentials)
-    except jwt.InvalidTokenError as exc:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired session token",
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from exc
-
-    if payload.get("role") != "teacher":
-        raise HTTPException(status_code=403, detail="Teacher role required")
-    try:
-        return int(payload["sub"])
-    except (KeyError, TypeError, ValueError) as exc:
-        raise HTTPException(status_code=401, detail="Invalid session token") from exc
 
 
 def create_attendance_router(database_path: str) -> APIRouter:

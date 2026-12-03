@@ -93,6 +93,21 @@ CREATE TABLE IF NOT EXISTS attendance_records (
     marked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (session_id, student_id)
 );
+CREATE TABLE IF NOT EXISTS project_submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    repository_url TEXT,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'approved', 'rejected')),
+    points_awarded INTEGER,
+    reviewed_by INTEGER REFERENCES students(id),
+    review_reason TEXT,
+    submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at TEXT,
+    transaction_id INTEGER REFERENCES transactions(id)
+);
 """
 
 
