@@ -1,0 +1,21 @@
+﻿"""FastAPI application factory."""
+
+import os
+from pathlib import Path
+
+from fastapi import FastAPI
+
+from backend.app.api.auth import create_auth_router
+from backend.app.db.database import initialize_database
+
+
+def create_app(database_path: str | Path | None = None) -> FastAPI:
+    path = Path(database_path or os.environ.get("UNIPULSE_DATABASE_PATH", "unipulse.db"))
+    initialize_database(path)
+
+    application = FastAPI(title="UniPulse API")
+    application.include_router(create_auth_router(str(path)))
+    return application
+
+
+app = create_app()
