@@ -1,38 +1,17 @@
 ﻿"""Point award endpoint and hash-chained transaction log."""
 
-import hashlib
-import json
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.app.core.security import transaction_hash
 from backend.app.db.database import connect
 
 POINT_RANGES = {
     "quiz": (10, 30),
 }
 QUIZZES_PER_DAY_LIMIT = 5
-
-
-def _transaction_hash(
-    student_id: int,
-    source_type: str,
-    source_id: str,
-    points: int,
-    timestamp: str,
-    prev_hash: str | None,
-) -> str:
-    record = {
-        "student_id": student_id,
-        "source_type": source_type,
-        "source_id": source_id,
-        "points": points,
-        "timestamp": timestamp,
-        "prev_hash": prev_hash,
-    }
-    canonical_record = json.dumps(record, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(canonical_record.encode("utf-8")).hexdigest()
 
 
 class AddPointsRequest(BaseModel):
@@ -144,7 +123,7 @@ def create_points_router(database_path: str) -> APIRouter:
             ).fetchone()
             prev_hash = previous["hash"] if previous else None
             timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            transaction_hash = _transaction_hash(
+            transaction_digest = transaction_hash(
                 request.student_id,
                 request.source_type,
                 request.source_id,
@@ -165,7 +144,7 @@ def create_points_router(database_path: str) -> APIRouter:
                     awarded_points,
                     timestamp,
                     prev_hash,
-                    transaction_hash,
+                    transaction_digest,
                 ),
             )
             balance = connection.execute(
@@ -180,7 +159,7 @@ def create_points_router(database_path: str) -> APIRouter:
             "points": awarded_points,
             "balance": balance,
             "prev_hash": prev_hash,
-            "hash": transaction_hash,
+            "hash": transaction_digest,
         }
 
     return router

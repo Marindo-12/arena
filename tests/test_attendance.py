@@ -59,6 +59,7 @@ def test_teacher_can_create_session_and_mark_attendance(tmp_path):
     assert body["status"] == "present"
     assert body["marked_by"] == teacher_id
     assert body["marked_at"]
+    assert body["points_awarded"] == 5
 
     with sqlite3.connect(database_path) as connection:
         record = connection.execute(
@@ -66,6 +67,34 @@ def test_teacher_can_create_session_and_mark_attendance(tmp_path):
             (session_id, student_id),
         ).fetchone()
     assert record == ("present", teacher_id)
+
+    balance_response = client.get(f"/students/{student_id}/balance")
+    assert balance_response.status_code == 200
+    assert balance_response.json()["balance"] == 5
+    assert balance_response.json()["history"][0]["source_type"] == "attendance"
+
+
+def test_absent_student_receives_no_attendance_points(tmp_path):
+    database_path = tmp_path / "unipulse.db"
+    client, _, student_id = create_demo_client(database_path)
+    teacher_token = login_token(client, "teacher@example.edu", "teacher-password")
+    headers = {"Authorization": f"Bearer {teacher_token}"}
+    session_response = client.post(
+        "/attendance/sessions",
+        headers=headers,
+        json={"title": "Database lecture", "topic": "databases"},
+    )
+
+    mark_response = client.post(
+        f"/attendance/sessions/{session_response.json()['session_id']}/records",
+        headers=headers,
+        json={"student_id": student_id, "status": "absent"},
+    )
+
+    assert mark_response.status_code == 201
+    assert mark_response.json()["points_awarded"] == 0
+    balance_response = client.get(f"/students/{student_id}/balance")
+    assert balance_response.json()["balance"] == 0
 
 
 def test_student_cannot_mark_attendance(tmp_path):

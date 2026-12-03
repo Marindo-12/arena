@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from backend.app.core.security import decode_session_token
+from backend.app.core.security import decode_session_token, transaction_hash
 from backend.app.db.database import connect
 
 bearer_scheme = HTTPBearer(auto_error=False)
+ATTENDANCE_POINTS_PER_CLASS = 5
 
 
 class AttendanceSessionRequest(BaseModel):
@@ -117,6 +118,41 @@ def create_attendance_router(database_path: str) -> APIRouter:
                 """,
                 (cursor.lastrowid,),
             ).fetchone()
-        return dict(record)
+
+            points_awarded = (
+                ATTENDANCE_POINTS_PER_CLASS if request.status == "present" else 0
+            )
+            if points_awarded:
+                previous = connection.execute(
+                    "SELECT hash FROM transactions ORDER BY id DESC LIMIT 1"
+                ).fetchone()
+                prev_hash = previous["hash"] if previous else None
+                source_id = str(record["id"])
+                digest = transaction_hash(
+                    request.student_id,
+                    "attendance",
+                    source_id,
+                    points_awarded,
+                    record["marked_at"],
+                    prev_hash,
+                )
+                connection.execute(
+                    """
+                    INSERT INTO transactions
+                        (student_id, source_type, source_id, points, timestamp, prev_hash, hash)
+                    VALUES (?, 'attendance', ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        request.student_id,
+                        source_id,
+                        points_awarded,
+                        record["marked_at"],
+                        prev_hash,
+                        digest,
+                    ),
+                )
+        response = dict(record)
+        response["points_awarded"] = points_awarded
+        return response
 
     return router
