@@ -1,13 +1,12 @@
 ﻿"""Authentication API routes."""
 
-import os
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.core.security import verify_password
+from backend.app.core.security import jwt_secret, verify_password
 from backend.app.db.database import connect
 
 
@@ -38,7 +37,7 @@ def create_auth_router(database_path: str) -> APIRouter:
                 "iat": now,
                 "exp": now + timedelta(minutes=30),
             },
-            os.environ.get("UNIPULSE_JWT_SECRET", "unipulse-demo-secret-change-before-deployment-2026"),
+            jwt_secret(),
             algorithm="HS256",
         )
         return {"access_token": token, "token_type": "bearer", "role": student["role"]}

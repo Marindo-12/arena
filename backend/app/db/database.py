@@ -76,6 +76,23 @@ CREATE TABLE IF NOT EXISTS security_logs (
     details TEXT,
     timestamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS attendance_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    starts_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by INTEGER NOT NULL REFERENCES students(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS attendance_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL REFERENCES attendance_sessions(id),
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    status TEXT NOT NULL CHECK (status IN ('present', 'absent')),
+    marked_by INTEGER NOT NULL REFERENCES students(id),
+    marked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (session_id, student_id)
+);
 """
 
 
