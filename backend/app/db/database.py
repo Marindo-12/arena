@@ -121,6 +121,27 @@ CREATE TABLE IF NOT EXISTS certifications (
     transaction_id INTEGER REFERENCES transactions(id),
     UNIQUE (student_id, issuer, certificate_code)
 );
+CREATE TABLE IF NOT EXISTS external_cert_submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    title TEXT NOT NULL,
+    certificate_type TEXT NOT NULL,
+    issuer TEXT NOT NULL,
+    credential_id TEXT,
+    credential_url TEXT,
+    status TEXT NOT NULL DEFAULT 'pending_analysis'
+        CHECK (status IN ('pending_analysis', 'pending_teacher', 'awarded', 'rejected')),
+    ai_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (ai_status IN ('pending', 'complete', 'failed')),
+    ai_recommended_points INTEGER,
+    ai_summary TEXT,
+    submitted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    analyzed_at TEXT,
+    reviewed_by INTEGER REFERENCES students(id),
+    reviewed_at TEXT,
+    transaction_id INTEGER REFERENCES transactions(id),
+    UNIQUE (student_id, issuer, credential_id)
+);
 """
 
 

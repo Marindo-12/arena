@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.core.dependencies import require_teacher
+from backend.app.core.dependencies import require_student, require_teacher
 from backend.app.core.security import transaction_hash
 from backend.app.db.database import connect
 
@@ -23,8 +23,56 @@ class IssueCertificationRequest(BaseModel):
     points: int
 
 
+class ExternalCertificationSubmissionRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=150)
+    certificate_type: str = Field(min_length=1, max_length=50)
+    issuer: str = Field(min_length=1, max_length=150)
+    credential_id: str | None = Field(default=None, max_length=150)
+    credential_url: str | None = Field(default=None, max_length=2048)
+
+
 def create_certifications_router(database_path: str) -> APIRouter:
     router = APIRouter(prefix="/certifications", tags=["certifications"])
+
+    @router.post("/external-submissions", status_code=201)
+    def submit_external_certificate(
+        request: ExternalCertificationSubmissionRequest,
+        student_id: int = Depends(require_student),
+    ):
+        title = request.title.strip()
+        certificate_type = request.certificate_type.strip()
+        issuer = request.issuer.strip()
+        credential_id = request.credential_id.strip() if request.credential_id else None
+        credential_url = request.credential_url.strip() if request.credential_url else None
+        if not title or not certificate_type or not issuer:
+            raise HTTPException(status_code=422, detail="Certificate details cannot be blank")
+        if credential_id == "":
+            credential_id = None
+        if credential_url == "":
+            credential_url = None
+
+        with connect(database_path) as connection:
+            try:
+                cursor = connection.execute(
+                    """
+                    INSERT INTO external_cert_submissions
+                        (student_id, title, certificate_type, issuer, credential_id, credential_url)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (student_id, title, certificate_type, issuer, credential_id, credential_url),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail="This external certificate was already submitted",
+                ) from exc
+
+        return {
+            "submission_id": cursor.lastrowid,
+            "status": "pending_analysis",
+            "ai_status": "pending",
+            "points_awarded": 0,
+        }
 
     @router.post("/issue", status_code=201)
     def issue_certification(
