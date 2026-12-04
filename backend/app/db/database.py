@@ -21,7 +21,18 @@ CREATE TABLE IF NOT EXISTS events (
     points_value INTEGER NOT NULL DEFAULT 0,
     location TEXT,
     organizer TEXT,
-    topic TEXT NOT NULL DEFAULT 'general'
+    topic TEXT NOT NULL DEFAULT 'general',
+    event_type TEXT NOT NULL DEFAULT 'club_event'
+        CHECK (event_type IN ('club_event', 'internal_hackathon', 'external_hackathon')),
+    created_by INTEGER REFERENCES students(id)
+);
+CREATE TABLE IF NOT EXISTS event_checkins (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    checked_by INTEGER NOT NULL REFERENCES students(id),
+    checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (event_id, student_id)
 );
 CREATE TABLE IF NOT EXISTS transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -158,6 +169,14 @@ def initialize_database(database_path: str | Path) -> None:
         if "topic" not in event_columns:
             connection.execute(
                 "ALTER TABLE events ADD COLUMN topic TEXT NOT NULL DEFAULT 'general'"
+            )
+        if "event_type" not in event_columns:
+            connection.execute(
+                "ALTER TABLE events ADD COLUMN event_type TEXT NOT NULL DEFAULT 'club_event'"
+            )
+        if "created_by" not in event_columns:
+            connection.execute(
+                "ALTER TABLE events ADD COLUMN created_by INTEGER REFERENCES students(id)"
             )
 
 

@@ -26,7 +26,7 @@ def create_points_router(database_path: str) -> APIRouter:
 
     @router.post("/add", status_code=201)
     def add_points(request: AddPointsRequest):
-        if request.source_type not in {"quiz", "event"}:
+        if request.source_type not in POINT_RANGES:
             raise HTTPException(
                 status_code=422,
                 detail=f"Unsupported points source: {request.source_type}",
@@ -74,50 +74,6 @@ def create_points_router(database_path: str) -> APIRouter:
                         status_code=429,
                         detail=f"A student may earn points from at most {QUIZZES_PER_DAY_LIMIT} quizzes per UTC day",
                     )
-            else:
-                try:
-                    event_id = int(request.source_id)
-                except ValueError as exc:
-                    raise HTTPException(status_code=422, detail="Event source_id must be an event ID") from exc
-
-                event = connection.execute(
-                    "SELECT id, points_value, topic FROM events WHERE id = ?",
-                    (event_id,),
-                ).fetchone()
-                if event is None:
-                    raise HTTPException(status_code=404, detail="Event not found")
-
-                awarded_points = event["points_value"]
-                topic = event["topic"].strip().casefold()
-                if not 30 <= awarded_points <= 100:
-                    raise HTTPException(
-                        status_code=422,
-                        detail="Configured event awards must be between 30 and 100 points",
-                    )
-                if not topic or (request.points is not None and request.points != awarded_points):
-                    raise HTTPException(status_code=422, detail="Event points and topic configuration are invalid")
-
-                week_key = datetime.now(timezone.utc).strftime("%Y-%W")
-                already_awarded = connection.execute(
-                    """
-                    SELECT 1
-                    FROM transactions AS transactions
-                    JOIN events AS events
-                      ON CAST(events.id AS TEXT) = transactions.source_id
-                    WHERE transactions.student_id = ?
-                      AND transactions.source_type = 'event'
-                      AND lower(trim(events.topic)) = ?
-                      AND strftime('%Y-%W', transactions.timestamp) = ?
-                    LIMIT 1
-                    """,
-                    (request.student_id, topic, week_key),
-                ).fetchone()
-                if already_awarded is not None:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="An event for this topic has already been awarded this UTC week",
-                    )
-
             previous = connection.execute(
                 "SELECT hash FROM transactions ORDER BY id DESC LIMIT 1"
             ).fetchone()
