@@ -2,5 +2,6 @@
 uvicorn
 bcrypt
 PyJWT
+cryptography
 pytest
 httpx
