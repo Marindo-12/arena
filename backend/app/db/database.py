@@ -53,13 +53,35 @@ CREATE TABLE IF NOT EXISTS transactions (
     prev_hash TEXT,
     hash TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS quizzes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    topic TEXT NOT NULL,
+    difficulty TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_by INTEGER NOT NULL REFERENCES students(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS quiz_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    quiz_id INTEGER NOT NULL REFERENCES quizzes(id),
+    position INTEGER NOT NULL,
+    prompt TEXT NOT NULL,
+    choices_json TEXT NOT NULL,
+    correct_answer TEXT NOT NULL,
+    explanation TEXT NOT NULL,
+    UNIQUE (quiz_id, position)
+);
 CREATE TABLE IF NOT EXISTS quiz_results (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     student_id INTEGER NOT NULL REFERENCES students(id),
     topic TEXT NOT NULL,
     score REAL NOT NULL,
     difficulty TEXT,
-    timestamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    timestamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    quiz_id INTEGER REFERENCES quizzes(id),
+    correct_count INTEGER,
+    question_count INTEGER
 );
 CREATE TABLE IF NOT EXISTS rewards (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -187,6 +209,21 @@ def initialize_database(database_path: str | Path) -> None:
             connection.execute(
                 "ALTER TABLE events ADD COLUMN created_by INTEGER REFERENCES students(id)"
             )
+        quiz_result_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(quiz_results)")
+        }
+        if "quiz_id" not in quiz_result_columns:
+            connection.execute("ALTER TABLE quiz_results ADD COLUMN quiz_id INTEGER REFERENCES quizzes(id)")
+        if "correct_count" not in quiz_result_columns:
+            connection.execute("ALTER TABLE quiz_results ADD COLUMN correct_count INTEGER")
+        if "question_count" not in quiz_result_columns:
+            connection.execute("ALTER TABLE quiz_results ADD COLUMN question_count INTEGER")
+        connection.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_quiz_results_student_quiz
+            ON quiz_results(student_id, quiz_id) WHERE quiz_id IS NOT NULL
+            """
+        )
 
 
 def connect(database_path: str | Path) -> sqlite3.Connection:

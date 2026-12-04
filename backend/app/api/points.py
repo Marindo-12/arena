@@ -2,10 +2,11 @@
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.core.security import transaction_hash
+from backend.app.core.dependencies import require_teacher_or_admin
 from backend.app.db.database import connect
 
 POINT_RANGES = {
@@ -25,7 +26,10 @@ def create_points_router(database_path: str) -> APIRouter:
     router = APIRouter(prefix="/points", tags=["points"])
 
     @router.post("/add", status_code=201)
-    def add_points(request: AddPointsRequest):
+    def add_points(
+        request: AddPointsRequest,
+        staff_id: int = Depends(require_teacher_or_admin),
+    ):
         if request.source_type not in POINT_RANGES:
             raise HTTPException(
                 status_code=422,

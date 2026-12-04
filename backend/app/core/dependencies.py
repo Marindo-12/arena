@@ -45,3 +45,9 @@ def require_student(payload: dict = Depends(current_user)) -> int:
     if payload.get("role") != "student":
         raise HTTPException(status_code=403, detail="Student role required")
     return _user_id(payload)
+
+
+def require_teacher_or_admin(payload: dict = Depends(current_user)) -> int:
+    if payload.get("role") not in {"teacher", "admin"}:
+        raise HTTPException(status_code=403, detail="Teacher or admin role required")
+    return _user_id(payload)
