@@ -28,6 +28,85 @@ class EventCheckinRequest(BaseModel):
     student_id: int = Field(gt=0)
 
 
+def award_event_checkin(connection, event_id: int, student_id: int, checked_by: int) -> dict:
+    event = connection.execute(
+        "SELECT id, points_value, topic FROM events WHERE id = ?", (event_id,)
+    ).fetchone()
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+    student = connection.execute(
+        "SELECT id FROM students WHERE id = ?", (student_id,)
+    ).fetchone()
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    duplicate = connection.execute(
+        "SELECT id FROM event_checkins WHERE event_id = ? AND student_id = ?",
+        (event_id, student_id),
+    ).fetchone()
+    if duplicate is not None:
+        raise HTTPException(status_code=409, detail="Student already checked in to this event")
+
+    topic = event["topic"].strip().casefold()
+    points = event["points_value"]
+    if not topic or not EVENT_POINTS_MINIMUM <= points <= EVENT_POINTS_MAXIMUM:
+        raise HTTPException(status_code=422, detail="Event topic or points configuration is invalid")
+
+    week_key = datetime.now(timezone.utc).strftime("%Y-%W")
+    weekly_award = connection.execute(
+        """
+        SELECT 1
+        FROM event_checkins AS checkins
+        JOIN events AS previous_events ON previous_events.id = checkins.event_id
+        WHERE checkins.student_id = ?
+          AND lower(trim(previous_events.topic)) = ?
+          AND strftime('%Y-%W', checkins.checked_at) = ?
+        LIMIT 1
+        """,
+        (student_id, topic, week_key),
+    ).fetchone()
+    if weekly_award is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="An event for this topic has already been awarded this UTC week",
+        )
+
+    checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    checkin = connection.execute(
+        """
+        INSERT INTO event_checkins (event_id, student_id, checked_by, checked_at)
+        VALUES (?, ?, ?, ?)
+        """,
+        (event_id, student_id, checked_by, checked_at),
+    )
+    checkin_id = checkin.lastrowid
+    previous = connection.execute(
+        "SELECT hash FROM transactions ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    prev_hash = previous["hash"] if previous else None
+    source_id = str(checkin_id)
+    digest = transaction_hash(
+        student_id, "event", source_id, points, checked_at, prev_hash
+    )
+    connection.execute(
+        """
+        INSERT INTO transactions
+            (student_id, source_type, source_id, points, timestamp, prev_hash, hash)
+        VALUES (?, 'event', ?, ?, ?, ?, ?)
+        """,
+        (student_id, source_id, points, checked_at, prev_hash, digest),
+    )
+    return {
+        "checkin_id": checkin_id,
+        "event_id": event_id,
+        "student_id": student_id,
+        "checked_by": checked_by,
+        "checked_at": checked_at,
+        "points_awarded": points,
+        "hash": digest,
+    }
+
+
 def create_events_router(database_path: str) -> APIRouter:
     router = APIRouter(prefix="/events", tags=["events"])
 
@@ -81,87 +160,7 @@ def create_events_router(database_path: str) -> APIRouter:
     ):
         with connect(database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
-            event = connection.execute(
-                "SELECT id, points_value, topic FROM events WHERE id = ?", (event_id,)
-            ).fetchone()
-            if event is None:
-                raise HTTPException(status_code=404, detail="Event not found")
-            student = connection.execute(
-                "SELECT id FROM students WHERE id = ?", (request.student_id,)
-            ).fetchone()
-            if student is None:
-                raise HTTPException(status_code=404, detail="Student not found")
-
-            duplicate = connection.execute(
-                "SELECT id FROM event_checkins WHERE event_id = ? AND student_id = ?",
-                (event_id, request.student_id),
-            ).fetchone()
-            if duplicate is not None:
-                raise HTTPException(status_code=409, detail="Student already checked in to this event")
-
-            topic = event["topic"].strip().casefold()
-            points = event["points_value"]
-            if not topic or not EVENT_POINTS_MINIMUM <= points <= EVENT_POINTS_MAXIMUM:
-                raise HTTPException(status_code=422, detail="Event topic or points configuration is invalid")
-
-            week_key = datetime.now(timezone.utc).strftime("%Y-%W")
-            weekly_award = connection.execute(
-                """
-                SELECT 1
-                FROM event_checkins AS checkins
-                JOIN events AS previous_events ON previous_events.id = checkins.event_id
-                WHERE checkins.student_id = ?
-                  AND lower(trim(previous_events.topic)) = ?
-                  AND strftime('%Y-%W', checkins.checked_at) = ?
-                LIMIT 1
-                """,
-                (request.student_id, topic, week_key),
-            ).fetchone()
-            if weekly_award is not None:
-                raise HTTPException(
-                    status_code=409,
-                    detail="An event for this topic has already been awarded this UTC week",
-                )
-
-            checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            checkin = connection.execute(
-                """
-                INSERT INTO event_checkins (event_id, student_id, checked_by, checked_at)
-                VALUES (?, ?, ?, ?)
-                """,
-                (event_id, request.student_id, teacher_id, checked_at),
-            )
-            checkin_id = checkin.lastrowid
-            previous = connection.execute(
-                "SELECT hash FROM transactions ORDER BY id DESC LIMIT 1"
-            ).fetchone()
-            prev_hash = previous["hash"] if previous else None
-            source_id = str(checkin_id)
-            digest = transaction_hash(
-                request.student_id,
-                "event",
-                source_id,
-                points,
-                checked_at,
-                prev_hash,
-            )
-            connection.execute(
-                """
-                INSERT INTO transactions
-                    (student_id, source_type, source_id, points, timestamp, prev_hash, hash)
-                VALUES (?, 'event', ?, ?, ?, ?, ?)
-                """,
-                (request.student_id, source_id, points, checked_at, prev_hash, digest),
-            )
-
-        return {
-            "checkin_id": checkin_id,
-            "event_id": event_id,
-            "student_id": request.student_id,
-            "checked_by": teacher_id,
-            "checked_at": checked_at,
-            "points_awarded": points,
-            "hash": digest,
-        }
+            result = award_event_checkin(connection, event_id, request.student_id, teacher_id)
+        return result
 
     return router

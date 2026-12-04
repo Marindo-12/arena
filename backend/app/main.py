@@ -12,6 +12,7 @@ from backend.app.api.certifications import create_certifications_router
 from backend.app.api.events import create_events_router
 from backend.app.api.points import create_points_router
 from backend.app.api.projects import create_projects_router
+from backend.app.api.qr import create_qr_router
 from backend.app.api.rewards import create_rewards_router
 from backend.app.api.students import create_students_router
 from backend.app.db.database import initialize_database
@@ -31,6 +32,7 @@ def create_app(database_path: str | Path | None = None) -> FastAPI:
     application.include_router(create_certifications_router(str(path)))
     application.include_router(create_events_router(str(path)))
     application.include_router(create_rewards_router(str(path)))
+    application.include_router(create_qr_router(str(path)))
     return application
 
 

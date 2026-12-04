@@ -34,6 +34,15 @@ CREATE TABLE IF NOT EXISTS event_checkins (
     checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (event_id, student_id)
 );
+CREATE TABLE IF NOT EXISTS qr_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT NOT NULL UNIQUE,
+    student_id INTEGER NOT NULL REFERENCES students(id),
+    issued_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    invalidated_at TEXT
+);
 CREATE TABLE IF NOT EXISTS transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     student_id INTEGER NOT NULL REFERENCES students(id),
